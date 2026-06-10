@@ -159,15 +159,34 @@ export default function App() {
     setSaving(false);
   };
 
-  const login = () => {
+  const login = async () => {
     const c = code.trim().toUpperCase();
     setLoginErr("");
     if (!c) { setLoginErr("Please enter your code."); return; }
-    if (c === ADMIN_CODE) { setSession({ isAdmin: true }); setScreen("admin"); return; }
-    const p = gs?.players.find(x => x.code === c);
-    if (!p) { setLoginErr("Wrong code — try again!"); return; }
-    setSession({ playerId: p.id });
-    setScreen("player");
+    setLoading(true);
+    try {
+      const fresh = await loadFromBin();
+      const freshGs = (fresh && fresh.status) ? fresh : gs;
+      if (fresh && fresh.status) setGs(fresh);
+      if (c === ADMIN_CODE) {
+        setLoading(false);
+        setSession({ isAdmin: true });
+        setScreen("admin");
+        return;
+      }
+      const p = freshGs?.players?.find(x => x.code === c);
+      if (!p) {
+        setLoading(false);
+        setLoginErr("Wrong code — try again!");
+        return;
+      }
+      setLoading(false);
+      setSession({ playerId: p.id });
+      setScreen("player");
+    } catch {
+      setLoading(false);
+      setLoginErr("Connection error, please try again.");
+    }
   };
 
   const addPlayer = async () => {
@@ -214,7 +233,15 @@ export default function App() {
   const resetGame = async () => { await save({ status: "setup", players: gs.players.map(p => ({ ...p, targetId: null, killCount: 0, isAlive: true })), kills: [] }); setShowResetConfirm(false); };
   const importPreset = async () => { const players = PRESET_PLAYERS.map(p => ({ ...p, id: genId(), targetId: null, killCount: 0, isAlive: true })); await save({ status: "setup", players, kills: [] }); };
   const refresh = async () => { setRefreshing(true); await loadQ(); setRefreshing(false); };
-  const logout = () => { setSession(null); setScreen("login"); setCode(""); };
+  const logout = async () => {
+    setSession(null);
+    setScreen("login");
+    setCode("");
+    try {
+      const fresh = await loadFromBin();
+      if (fresh && fresh.status) setGs(fresh);
+    } catch {}
+  };
 
   const me = gs?.players.find(p => p.id === session?.playerId);
   const myTarget = gs?.players.find(p => p.id === me?.targetId);
